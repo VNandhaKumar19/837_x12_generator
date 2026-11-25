@@ -16,7 +16,7 @@ export function generateGS(username: string, GSCtrlNumber: string, date: string,
         "Time": time,
         "GroupControlNumber": GSCtrlNumber,
         "ResponsibleAgencyCode": "X",// organization responsible for maintaining the standards used in the transaction, 'X' is X12 org
-        "VersionReleaseIndustryIdentifierCode": "005010X223A1" // institutional  electronic submission of a Health Care Claim
+        "VersionReleaseIndustryIdentifierCode": "005010X223A2" // institutional  electronic submission of a Health Care Claim
     }
 
     return `${data.Segment}*${data.FunctionalIdentifierCode}*${data.ApplicationSenderCode}*${data.ApplicationReceiverCode}*${data.Date}*${data.Time}*${data.GroupControlNumber}*${data.ResponsibleAgencyCode}*${data.VersionReleaseIndustryIdentifierCode}~`;

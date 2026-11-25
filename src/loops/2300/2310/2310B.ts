@@ -20,6 +20,10 @@ export function generate2310B(orderingProvider: OperatingPhysician) {
             "EntityTypeQualifier": "1",
             "LastName": orderingProvider?.lastName,
             "FirstName": orderingProvider?.firstName,
+            // NM105 middle name, NM106 (not used), NM107 suffix: kept empty so XX and the NPI land in NM108/NM109.
+            "MiddleName": '',
+            "NamePrefix": '',
+            "NameSuffix": '',
             "IdentificationCodeQualifier": "XX",
             "IdentificationCode": orderingProvider?.npi ?? ''
         },

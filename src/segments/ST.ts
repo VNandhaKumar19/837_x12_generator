@@ -10,7 +10,7 @@ export function generateST(controlNumber: string): string {
         "Segment": "ST",
         "TransactionSetIdentifierCode": "837",
         "TransactionSetControlNumber": controlNumber,
-        "VersionReleaseIndustryIdentifierCode": "005010X223A1"
+        "VersionReleaseIndustryIdentifierCode": "005010X223A2"
     }
     return `${data.Segment}*${data.TransactionSetIdentifierCode}*${data.TransactionSetControlNumber}*${data.VersionReleaseIndustryIdentifierCode}~`;
 }

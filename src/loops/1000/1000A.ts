@@ -24,7 +24,7 @@ export function generate1000A(submitter: Submitter): string {
           "Unknown2": '',
           "Unknown3": '',
           "Unknown4": '',
-          "IdentificationCodeQualifier": "46",
+          "IdentificationCodeQualifier": "46", // 1000A allows only 46 (Electronic Transmitter Identification Number)
           "IdentificationCode": submitter.npi,
         },
         {
