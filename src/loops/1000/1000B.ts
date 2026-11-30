@@ -15,6 +15,8 @@ import { Receiver } from "../../models/request.model";
  * separator, and appending a tilde (~) at the end.
  */
 export function generate1000B(receiver: Receiver, tradingPartnerServiceId: string): string {
+    // 1000B allows only 46: the clearing house's receiver id. Without one the old payer id output is kept.
+    const receiverId = receiver?.receiverId != null ? `${receiver.receiverId}`.trim() : '';
     const data = {
         "Segment": "NM1",
         "EntityIdentifierCode": "40",
@@ -24,8 +26,8 @@ export function generate1000B(receiver: Receiver, tradingPartnerServiceId: strin
         "Unknown2": '',
         "Unknown3": '',
         "Unknown4": '',
-        "IdentificationCodeQualifier": "46",
-        "IdentificationCode": receiver.payerId
+        "IdentificationCodeQualifier": receiverId ? "46" : "PI",
+        "IdentificationCode": receiverId || receiver.payerId
     }
 
     const formattedString = Object.values(data)

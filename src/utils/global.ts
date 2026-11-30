@@ -47,6 +47,16 @@ export function getControlNumber() {
  * input object or array-like object with an asterisk (*) separator. The function filters out empty
  * strings and null values before joining the values.
  */
+/**
+ * Joins the elements of one segment (or one composite, with separator ':') by position.
+ * Empty elements keep their place, but trailing empty elements are dropped because X12 does not allow them.
+ */
+export function formatSegment(elements: unknown[], separator: string = '*'): string {
+    const values = elements.map(value => (value === undefined || value === null ? '' : `${value}`));
+    while (values.length > 1 && values[values.length - 1] === '') values.pop();
+    return values.join(separator);
+}
+
 export function formatObject(obj: { [s: string]: unknown; } | ArrayLike<unknown>) {
     const segmentString = Object.entries(obj)
         .map(([key, value]) => {
