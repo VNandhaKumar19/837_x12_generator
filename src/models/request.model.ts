@@ -42,7 +42,48 @@ export type ClaimInformation = {
     occurrenceSpanInformations?: OccurrenceSpanInformations,
     patientReasonForVisits?: PatientReasonForVisits,
     externalCauseOfInjuries?: ExternalCauseOfInjuries
-    diagnosisRelatedGroupInformation: DiagnosisRelatedGroupInformation
+    diagnosisRelatedGroupInformation: DiagnosisRelatedGroupInformation,
+    otherSubscriberInformation?: OtherSubscriberInformation[]
+}
+
+/** Loops 2320/2330A/2330B: a payer that already adjudicated this claim (sent on secondary claims). */
+export type OtherSubscriberInformation = {
+    paymentResponsibilityLevelCode: string,
+    individualRelationshipCode?: string,
+    insuranceGroupOrPolicyNumber?: string,
+    otherInsuredGroupName?: string,
+    claimFilingIndicatorCode: string,
+    claimLevelAdjustments?: ClaimAdjustmentInformation,
+    payerPaidAmount?: NumberString | number,
+    benefitsAssignmentCertificationIndicator?: string,
+    releaseOfInformationCode?: string,
+    otherSubscriberName: OtherSubscriberName,
+    otherPayerName: OtherPayerName,
+    otherPayerClaimControlNumber?: string
+}
+
+export type OtherSubscriberName = {
+    otherInsuredQualifier?: string,
+    otherInsuredLastName: string,
+    otherInsuredFirstName?: string,
+    otherInsuredIdentifierTypeCode?: string,
+    otherInsuredIdentifier: string,
+    otherInsuredAddress?: OtherAddress
+}
+
+export type OtherPayerName = {
+    otherPayerOrganizationName: string,
+    otherPayerIdentifierTypeCode?: string,
+    otherPayerIdentifier: string,
+    otherPayerAddress?: OtherAddress
+}
+
+export type OtherAddress = {
+    address1?: string,
+    city?: string,
+    state?: string,
+    postalCode?: string,
+    zipcode?: string
 }
 
 export type ClaimDateInformation = {
@@ -59,10 +100,10 @@ export type ClaimCodeInformation = {
 }
 
 export type ClaimSupplementalInformation = {
-    claimControlNumber: string;
-    reportInformation: ReportInformation,
-    priorAuthorizationNumber: string,
-    autoAccidentState: string
+    claimControlNumber?: string;
+    reportInformation?: ReportInformation,
+    priorAuthorizationNumber?: string,
+    autoAccidentState?: string
 }
 
 export type ReportInformation = {
@@ -98,24 +139,31 @@ export type ServiceLine = {
     lineAdjudicationInformation?: LineAdjudicationInformation
 }
 
-export type LineAdjudicationInformation = {
+export type LineAdjudicationInformation = LineAdjudication[]
+
+/** Loop 2430: one other payer's adjudication of the service line. */
+export type LineAdjudication = {
     otherPayerPrimaryIdentifier: string,
     serviceLinePaidAmount: NumberString | number,
-    serviceIdQualifier: string,
-    procedureCode: string,
-    procedureModifier: string[],
-    paidServiceUnitCount: NumberString,
-    claimAdjustmentInformation: ClaimAdjustmentInformation,
-    adjudicationOrPaymentDate: string
-}[]
+    serviceIdQualifier?: string,
+    procedureCode?: string,
+    procedureModifier?: string[],
+    serviceLineRevenueCode?: string,
+    paidServiceUnitCount: NumberString | number,
+    claimAdjustmentInformation?: ClaimAdjustmentInformation,
+    adjudicationOrPaymentDate?: string
+}
 
-export type ClaimAdjustmentInformation = {
+export type ClaimAdjustmentInformation = ClaimAdjustment[]
+
+export type ClaimAdjustment = {
     adjustmentGroupCode: string,
     adjustmentDetails: {
         adjustmentReasonCode: string,
-        adjustmentAmount: string
+        adjustmentAmount: string | number,
+        adjustmentQuantity?: string | number
     }[]
-}[]
+}
 
 export type Attachment = {
     attachmentReportTypeCode: string,
@@ -154,7 +202,8 @@ export type DiagnosisRelatedGroupInformation ={
 export type Submitter = {
     organizationName: string,
     taxId?: string,
-    contactInformation: ContactInformation
+    contactInformation: ContactInformation,
+    npi: string,
 }
 
 export type ContactInformation = {
@@ -166,7 +215,9 @@ export type ContactInformation = {
 
 export type Receiver = {
     organizationName: string,
-    taxId?: string
+    taxId?: string,
+    payerId: string,
+    receiverId?: string
 }
 
 export type Subscriber = {

@@ -10,6 +10,7 @@ import { generate2310D } from "./loops/2300/2310/2310D";
 import { generate2310E } from "./loops/2300/2310/2310E";
 import { generate2310F } from "./loops/2300/2310/2310F";
 import { generate2310G } from "./loops/2300/2310/2310G";
+import { generate2320 } from "./loops/2300/2320";
 import { generate2400 } from "./loops/2400/2400";
 import { RequestBody } from "./models/request.model";
 import { generateBHT } from "./segments/BHT";
@@ -82,6 +83,7 @@ export function generate837I(payload: RequestBody, userName: string, isaCtrlNumb
         { type: '2310E', value: generate2310E(payload?.claimInformation?.serviceFacilityLocation) },
         { type: '2310F', value: referringProvider ? generate2310F(referringProvider) : '' },
         { type: '2310G', value: supervisingProvider && !payload.supervising_same_as_rendering ? generate2310G(supervisingProvider) : '' },
+        { type: '2320', value: payload?.claimInformation?.otherSubscriberInformation?.length ? generate2320(payload.claimInformation.otherSubscriberInformation) : '' },
     ];
 
     if (payload?.claimInformation?.serviceLines) {
@@ -91,7 +93,8 @@ export function generate837I(payload: RequestBody, userName: string, isaCtrlNumb
     }
 
     x12DataArray.push(
-        { type: 'SE', value: generateSE(payload?.controlNumber, getSegmentsCount(x12DataArray)) },
+        // SE01 counts ST through SE, so ISA and GS are left out and SE itself is added.
+        { type: 'SE', value: generateSE(payload?.controlNumber, getSegmentsCount(x12DataArray.filter(segment => segment.type !== 'ISA' && segment.type !== 'GS')) + 1) },
         { type: 'GE', value: generateGE(GSCtrlNumber) },
         { type: 'IEA', value: generateIEA(ISACtrlNumber) },
     )

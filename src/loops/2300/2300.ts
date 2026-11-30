@@ -1,6 +1,6 @@
 import { StringObject } from "../../models/common.model"
 import { ClaimInformation, ConditionCode, ConditionCodeList, ExternalCauseOfInjuries, ExternalCauseOfInjury, OccurrenceInformation, OccurrenceInformationList, OccurrenceSpanInformation, OccurrenceSpanInformations, OtherDiagnosisInformation, OtherDiagnosisInformationList, PatientReasonForVisit, PatientReasonForVisits, ValueInformation, ValueInformationList } from "../../models/request.model"
-import { formatObject } from "../../utils/global"
+import { formatObject, formatSegment } from "../../utils/global"
 
 /**
  * The function `generate2300` in TypeScript generates a formatted string based on the provided
@@ -22,9 +22,10 @@ export function generate2300(claimData: ClaimInformation) {
             "MonetaryAmount": claimData?.claimChargeAmount ? claimData?.claimChargeAmount.toString() : '0.00',
             "facilityTypeCode": '',
             'unknown': '',
+            // CLM05: facility type code (Type of Bill digits 2-3, sent as placeOfServiceCode like Change Healthcare's JSON) : A : frequency.
             "ClaimFilingIndicatorCode": {
                 "placeOfServiceCode": claimData?.placeOfServiceCode ?? '',
-                "FacilityCodeIdentifier": 'B',
+                "FacilityCodeIdentifier": 'A',
                 "claimFrequencyCode": claimData?.claimFrequencyCode ?? '',
             },
             "signatureIndicator": '',
@@ -35,6 +36,16 @@ export function generate2300(claimData: ClaimInformation) {
 
     ]
 
+
+    // Segment order follows the 005010X223A2 guide for loop 2300: DTP 096/434/435, CL1, PWK, REF G1/F8, then HI.
+    if (claimData?.claimDateInformation?.dischargeHour) {
+        data.push({
+            "Segment": "DTP",
+            "DateTimeQualifier": "096",
+            "DateTimePeriodFormatQualifier": "TM",
+            "dischargeHour": claimData?.claimDateInformation?.dischargeHour ?? '',
+        })
+    }
 
     if (claimData?.claimDateInformation?.statementBeginDate && claimData?.claimDateInformation?.statementEndDate) {
         data.push({
@@ -54,17 +65,6 @@ export function generate2300(claimData: ClaimInformation) {
         })
     }
 
-
-    if (claimData?.claimDateInformation?.dischargeHour) {
-        data.push({
-            "Segment": "DTP",
-            "DateTimeQualifier": "096",
-            "DateTimePeriodFormatQualifier": "TM",
-            "dischargeHour": claimData?.claimDateInformation?.dischargeHour ?? '',
-        })
-    }
-
-
     if (claimData?.claimCodeInformation) {
         data.push({
             "Segment": "CL1",
@@ -74,8 +74,33 @@ export function generate2300(claimData: ClaimInformation) {
         })
     }
 
-    if (claimData?.otherDiagnosisInformationList && claimData?.otherDiagnosisInformationList?.length > 0) {
-        data.push(getHealthCareCodeInformation(claimData?.otherDiagnosisInformationList ?? []));
+    const report = claimData?.claimSupplementalInformation?.reportInformation;
+    if (report?.attachmentReportTypeCode && report?.attachmentTransmissionCode) {
+        data.push({
+            "Segment": "PWK",
+            "AttachmentReportTypeCode": report.attachmentReportTypeCode,
+            "AttachmentTransmissionCode": report.attachmentTransmissionCode,
+            "NotUsedByHIPAA1": '',
+            "NotUsedByHIPAA2": '',
+            "IdentificationCodeQualifier": report.attachmentControlNumber ? 'AC' : '',
+            "AttachmentControlNumber": report.attachmentControlNumber ?? '',
+        })
+    }
+
+    if (claimData?.claimSupplementalInformation?.priorAuthorizationNumber) {
+        data.push({
+            "Segment": "REF",
+            "ReferenceIdentificationQualifier": 'G1',
+            "ReferenceIdentification": claimData?.claimSupplementalInformation?.priorAuthorizationNumber
+        })
+    }
+
+    if (claimData?.claimSupplementalInformation?.claimControlNumber) {
+        data.push({
+            "Segment": "REF",
+            "ReferenceIdentificationQualifier": 'F8',
+            "ReferenceIdentification": claimData?.claimSupplementalInformation?.claimControlNumber ?? ''
+        })
     }
 
     if (claimData?.principalDiagnosis) {
@@ -99,22 +124,6 @@ export function generate2300(claimData: ClaimInformation) {
         })
     }
 
-    if (claimData?.conditionCodes && claimData?.conditionCodes.length) {
-        data.push(getConditionCodeInformation(claimData?.conditionCodes))
-    }
- 
-    if (claimData?.occurrenceInformationList && claimData?.occurrenceInformationList.length) {
-        data.push(getOccurenceCodeInformation(claimData?.occurrenceInformationList))
-    }
-
-    if (claimData?.occurrenceSpanInformations && claimData?.occurrenceSpanInformations.length) {
-        data.push(getOccurenceSpanCodeInformation(claimData?.occurrenceSpanInformations))
-    }
-
-    if (claimData?.valueInformationList && claimData?.valueInformationList.length) {
-        data.push(getValueCodeInformation(claimData?.valueInformationList))
-    }
-
     if (claimData?.patientReasonForVisits && claimData?.patientReasonForVisits.length) {
         data.push(getPatientReasonForVisits(claimData?.patientReasonForVisits))
     }
@@ -123,12 +132,28 @@ export function generate2300(claimData: ClaimInformation) {
         data.push(getExternalCauseOfInjuries(claimData?.externalCauseOfInjuries))
     }
 
-    if (claimData?.claimSupplementalInformation?.claimControlNumber) {
-        data.push({
-            "Segment": "REF",
-            "ReferenceIdentificationQualifier": 'F8',
-            "ReferenceIdentification": claimData?.claimSupplementalInformation?.claimControlNumber ?? ''
-        })
+    if (claimData?.otherDiagnosisInformationList && claimData?.otherDiagnosisInformationList?.length > 0) {
+        // One HI segment holds at most 12 codes; the guide allows a second one (codes 13-24).
+        const otherDiagnoses = claimData.otherDiagnosisInformationList;
+        for (let i = 0; i < otherDiagnoses.length; i += 12) {
+            data.push(getHealthCareCodeInformation(otherDiagnoses.slice(i, i + 12)));
+        }
+    }
+
+    if (claimData?.occurrenceSpanInformations && claimData?.occurrenceSpanInformations.length) {
+        data.push(getOccurenceSpanCodeInformation(claimData?.occurrenceSpanInformations))
+    }
+
+    if (claimData?.occurrenceInformationList && claimData?.occurrenceInformationList.length) {
+        data.push(getOccurenceCodeInformation(claimData?.occurrenceInformationList))
+    }
+
+    if (claimData?.valueInformationList && claimData?.valueInformationList.length) {
+        data.push(getValueCodeInformation(claimData?.valueInformationList))
+    }
+
+    if (claimData?.conditionCodes && claimData?.conditionCodes.length) {
+        data.push(getConditionCodeInformation(claimData?.conditionCodes))
     }
 
     // Format each object and join with '~'
@@ -226,13 +251,8 @@ function getValueCodeInformation(valueCode: ValueInformationList) {
     };
 
         valueCode.forEach((code: ValueInformation, index) => {
-            segment[`ValueCodeInformation${index + 1}`] = {
-               "CodeListQualifierCode": "BE",
-               "ValueCode": code.valueCode,
-               "Unknown1": '',
-               "Unknown2": '',
-               "MonetaryAmount": code.valueCodeAmount
-            };
+            // Written as text: formatObject drops empty parts of a composite, but the amount must stay the 5th part (BE:code:::amount).
+            segment[`ValueCodeInformation${index + 1}`] = formatSegment(["BE", code.valueCode, '', '', code.valueCodeAmount], ':');
         })
         return segment;
     }

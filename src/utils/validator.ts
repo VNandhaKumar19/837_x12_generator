@@ -1,3 +1,4 @@
+import { ClaimAdjustment, LineAdjudication, OtherAddress, OtherPayerName, OtherSubscriberInformation, OtherSubscriberName } from "../models/request.model";
 import { AdmittingDiagnosis, Attachment, ClaimAdjustmentInformation, ClaimCodeInformation, ClaimDateInformation, ClaimPricingInformation, ClaimSupplementalInformation, InstitutionalService, LineAdjudicationInformation, PrincipalDiagnosis, PrincipalProcedureInformation, ReportInformation, ServiceFacilityLocation, ServiceLine, ServiceLines, Address, ClaimInformation, ContactInformation, Dependent, OperatingPhysician, Provider, Providers, Receiver, RequestBody, Submitter, Subscriber, DiagnosisRelatedGroupInformation, OtherDiagnosisInformation, ExternalCauseOfInjury, PatientReasonForVisit, OccurrenceSpanInformation, ConditionCode, OccurrenceInformation, ValueInformation, ConditionCodeList, OccurrenceInformationList, ValueInformationList, OccurrenceSpanInformations, PatientReasonForVisits, ExternalCauseOfInjuries } from "../models/request.model";
 import { isOptional, isString, isAny, isNumberString, isEmail, isArray, isRawDateString, isRawHourString, isNumber } from './validators.util';
 
@@ -35,6 +36,7 @@ export function validateRequestBody(body: any): body is RequestBody {
 function validateSubmitter(submitter: any): submitter is Submitter {
     return (
         isString(submitter.organizationName) &&
+        isString(submitter.npi) &&
         isOptional(isString)(submitter.taxId) &&
         validateContactInformation(submitter.contactInformation)
     );
@@ -52,7 +54,10 @@ function validateContactInformation(info: any): info is ContactInformation {
 function validateReceiver(receiver: any): receiver is Receiver {
     return (
         isString(receiver.organizationName) &&
-        isOptional(isString)(receiver.taxId)
+        isString(receiver.payerId) &&
+        isOptional(isString)(receiver.taxId) &&
+        // Filled by the sender from its clearing-house settings, so a missing or numeric id must not block the claim.
+        (receiver.receiverId == null || isString(receiver.receiverId) || isNumber(receiver.receiverId))
     );
 }
 
@@ -138,12 +143,74 @@ function validateClaimInformation(claimInfo: any): claimInfo is ClaimInformation
         isOptional(validateOccurenceSpanCodes)(claimInfo.occurrenceSpanInformations) &&
         isOptional(validatePatientReasonCodes)(claimInfo.patientReasonForVisits) &&
         isOptional(validateInjuryCodes)(claimInfo.externalCauseOfInjuries) &&
-        validateDiagnosisRelatedGroupInformation(claimInfo.diagnosisRelatedGroupInformation)
+        validateDiagnosisRelatedGroupInformation(claimInfo.diagnosisRelatedGroupInformation) &&
+        isOptional(validateOtherSubscriberInformationList)(claimInfo.otherSubscriberInformation)
+    );
+}
+
+const isAmount = (value: any): value is string | number => isNumberString(value) || isNumber(value);
+
+// Adjustment amounts can be negative (reversals).
+const isSignedAmount = (value: any): value is string | number => (isNumber(value) && Number.isFinite(value)) || (isString(value) && /^-?\d+(\.\d+)?$/.test(value));
+
+function validateOtherSubscriberInformationList(otherSubscribers: any): otherSubscribers is OtherSubscriberInformation[] {
+    return isArray(otherSubscribers, validateOtherSubscriberInformation);
+}
+
+function validateOtherSubscriberInformation(other: any): other is OtherSubscriberInformation {
+    return (
+        !!other &&
+        isString(other.paymentResponsibilityLevelCode) &&
+        isOptional(isString)(other.individualRelationshipCode) &&
+        isOptional(isString)(other.insuranceGroupOrPolicyNumber) &&
+        isOptional(isString)(other.otherInsuredGroupName) &&
+        isString(other.claimFilingIndicatorCode) &&
+        isOptional(validateClaimAdjustmentInformation)(other.claimLevelAdjustments) &&
+        isOptional(isAmount)(other.payerPaidAmount) &&
+        isOptional(isString)(other.benefitsAssignmentCertificationIndicator) &&
+        isOptional(isString)(other.releaseOfInformationCode) &&
+        validateOtherSubscriberName(other.otherSubscriberName) &&
+        validateOtherPayerName(other.otherPayerName) &&
+        isOptional(isString)(other.otherPayerClaimControlNumber)
+    );
+}
+
+function validateOtherSubscriberName(name: any): name is OtherSubscriberName {
+    return (
+        !!name &&
+        isOptional(isString)(name.otherInsuredQualifier) &&
+        isString(name.otherInsuredLastName) &&
+        isOptional(isString)(name.otherInsuredFirstName) &&
+        isOptional(isString)(name.otherInsuredIdentifierTypeCode) &&
+        isString(name.otherInsuredIdentifier) &&
+        isOptional(validateOtherAddress)(name.otherInsuredAddress)
+    );
+}
+
+function validateOtherPayerName(payer: any): payer is OtherPayerName {
+    return (
+        !!payer &&
+        isString(payer.otherPayerOrganizationName) &&
+        isOptional(isString)(payer.otherPayerIdentifierTypeCode) &&
+        isString(payer.otherPayerIdentifier) &&
+        isOptional(validateOtherAddress)(payer.otherPayerAddress)
+    );
+}
+
+function validateOtherAddress(address: any): address is OtherAddress {
+    return (
+        !!address &&
+        isOptional(isString)(address.address1) &&
+        isOptional(isString)(address.city) &&
+        isOptional(isString)(address.state) &&
+        isOptional(isString)(address.postalCode) &&
+        isOptional(isString)(address.zipcode)
     );
 }
 
 function validateOtherDiagnosisInformationList(otherDiagnosisInformationList: any): otherDiagnosisInformationList is Array<any> {
-    return (isArray(otherDiagnosisInformationList, validateOtherDiagnosisInformation))
+    // The guide allows two HI*ABF segments of 12 codes; more is rejected rather than cut off.
+    return (isArray(otherDiagnosisInformationList, validateOtherDiagnosisInformation) && otherDiagnosisInformationList.length <= 24)
 }
 
 function validateOtherDiagnosisInformation(otherDiagnosisInformation: any): otherDiagnosisInformation is OtherDiagnosisInformation {
@@ -237,12 +304,12 @@ function validateClaimCodeInformation(claimCodeInformation: any): claimCodeInfor
 }
 
 function validateClaimSupplementalInformation(claimSupplementalInformation: any): claimSupplementalInformation is ClaimSupplementalInformation {
-    console.log('claimSupplementalInformation.priorAuthorizationNumber: ', claimSupplementalInformation.priorAuthorizationNumber);
+    // Each part is sent only when the claim has it (rebill number, prior auth, attachment).
     return (
-        isString(claimSupplementalInformation.claimControlNumber) &&
-        isString(claimSupplementalInformation.priorAuthorizationNumber) &&
-        isString(claimSupplementalInformation.autoAccidentState) &&
-        validateReportInformation(claimSupplementalInformation.reportInformation)
+        isOptional(isString)(claimSupplementalInformation.claimControlNumber) &&
+        isOptional(isString)(claimSupplementalInformation.priorAuthorizationNumber) &&
+        isOptional(isString)(claimSupplementalInformation.autoAccidentState) &&
+        isOptional(validateReportInformation)(claimSupplementalInformation.reportInformation)
     )
 }
 
@@ -302,7 +369,7 @@ function validateServiceLine(serviceLine: any): serviceLine is ServiceLine {
         isOptional(validateProcedureModifiers)(serviceLine.procedureModifiers) &&
         isOptional(isNumberString)(serviceLine.assignedNumber) &&
         validateInstitutionalService(serviceLine.institutionalService) &&
-        isOptional(validateLineAdjudicationInformation)(serviceLine.lineAdjudicationInformation)
+        isOptional(validateLineAdjudicationInformationList)(serviceLine.lineAdjudicationInformation)
     );
 }
 
@@ -313,14 +380,12 @@ function validateServiceLineSupplementalInformationArray(serviceLineSupplemental
 }
 
 function validateServiceLineReferenceInformation(serviceLineReferenceInformation: any): serviceLineReferenceInformation is { priorAuthorization: { priorAuthorizationOrReferralNumber: string }[] } {
-    console.log('serviceLineReferenceInformation.priorAuthorization: ', serviceLineReferenceInformation.priorAuthorization);
     return (
         validatePriorAuthorization(serviceLineReferenceInformation.priorAuthorization)
     )
 }
 
 function validatePriorAuthorization(priorAuthorization: any): priorAuthorization is { priorAuthorizationOrReferralNumber: string }[] {
-    console.log('priorAuthorization: ', priorAuthorization);
     return (
         isArray(priorAuthorization.priorAuthorizationOrReferralNumber, isString)
     )
@@ -367,33 +432,44 @@ function validateDiagnosisCodePointers(diagnosisCodePointers: any): diagnosisCod
     )
 }
 
-function validateLineAdjudicationInformation(lineAdjudicationInformation: any): lineAdjudicationInformation is LineAdjudicationInformation {
+// The generator writes one loop 2430 per entry, so the line carries a list (it was checked as a single object before).
+function validateLineAdjudicationInformationList(lineAdjudicationInformation: any): lineAdjudicationInformation is LineAdjudicationInformation {
+    return isArray(lineAdjudicationInformation, validateLineAdjudicationInformation);
+}
+
+function validateLineAdjudicationInformation(lineAdjudication: any): lineAdjudication is LineAdjudication {
     return (
-        isString(lineAdjudicationInformation.otherPayerPrimaryIdentifier) &&
-        (isNumberString(lineAdjudicationInformation.serviceLinePaidAmount) || isNumber(lineAdjudicationInformation.serviceLinePaidAmount)) &&
-        isString(lineAdjudicationInformation.serviceIdQualifier) &&
-        isString(lineAdjudicationInformation.procedureCode) &&
-        isArray(lineAdjudicationInformation.procedureModifier, isString) &&
-        isNumberString(lineAdjudicationInformation.paidServiceUnitCount) &&
-        validateClaimAdjustmentInformation(lineAdjudicationInformation.claimAdjustmentInformation) &&
-        isString(lineAdjudicationInformation.adjudicationOrPaymentDate)
+        !!lineAdjudication &&
+        isString(lineAdjudication.otherPayerPrimaryIdentifier) &&
+        isAmount(lineAdjudication.serviceLinePaidAmount) &&
+        isOptional(isString)(lineAdjudication.serviceIdQualifier) &&
+        isOptional(isString)(lineAdjudication.procedureCode) &&
+        isOptional(validateProcedureModifiers)(lineAdjudication.procedureModifier) &&
+        isOptional(isString)(lineAdjudication.serviceLineRevenueCode) &&
+        isAmount(lineAdjudication.paidServiceUnitCount) &&
+        isOptional(validateClaimAdjustmentInformation)(lineAdjudication.claimAdjustmentInformation) &&
+        isOptional(isString)(lineAdjudication.adjudicationOrPaymentDate)
     );
 }
 
 function validateClaimAdjustmentInformation(claimAdjustmentInformation: any): claimAdjustmentInformation is ClaimAdjustmentInformation {
+    return isArray(claimAdjustmentInformation, validateClaimAdjustment);
+}
+
+function validateClaimAdjustment(adjustment: any): adjustment is ClaimAdjustment {
     return (
-        isString(claimAdjustmentInformation.adjustmentGroupCode) &&
-        isArray(claimAdjustmentInformation.adjustmentDetails, validateAdjustmentDetail)
+        !!adjustment &&
+        isString(adjustment.adjustmentGroupCode) &&
+        isArray(adjustment.adjustmentDetails, validateAdjustmentDetail)
     )
 }
 
-function validateAdjustmentDetail(adjustmentDetail: any): adjustmentDetail is {
-    adjustmentReasonCode: string;
-    adjustmentAmount: string;
-} {
+function validateAdjustmentDetail(adjustmentDetail: any): adjustmentDetail is ClaimAdjustment['adjustmentDetails'][number] {
     return (
+        !!adjustmentDetail &&
         isString(adjustmentDetail.adjustmentReasonCode) &&
-        isString(adjustmentDetail.adjustmentAmount)
+        isSignedAmount(adjustmentDetail.adjustmentAmount) &&
+        (adjustmentDetail.adjustmentQuantity === undefined || adjustmentDetail.adjustmentQuantity === '' || isAmount(adjustmentDetail.adjustmentQuantity))
     )
 }
 

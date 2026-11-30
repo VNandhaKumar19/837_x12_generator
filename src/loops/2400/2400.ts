@@ -66,14 +66,14 @@ export function generate2400(serviceLine: ServiceLine, index: number) {
         });
     }
 
-    const lineAdjudicationInfo = serviceLine?.lineAdjudicationInformation;
-    if (lineAdjudicationInfo && lineAdjudicationInfo.length > 0) {
-        data.push(generate2430(lineAdjudicationInfo))
-
-    }
-
     // Format each object and join with '~'
     const formattedString = data.map(formatObject).join('~') + '~';
+
+    // Loop 2430 is already formatted and comes after the line's own segments.
+    const lineAdjudicationInfo = serviceLine?.lineAdjudicationInformation;
+    if (lineAdjudicationInfo && lineAdjudicationInfo.length > 0) {
+        return formattedString + generate2430(lineAdjudicationInfo, serviceLine.institutionalService?.serviceLineRevenueCode);
+    }
     return formattedString;
 }
 
@@ -119,7 +119,6 @@ function patchAttachments(attachment: Attachment) {
         "AttachmentTransmissionCode": attachment?.attachmentTransmissionCode ?? '',
         "NotUsedByHIPAA1": '',
         "NotUsedByHIPAA2": '',
-        "NotUsedByHIPAA3": '',
         "IdentificationCodeQualifier": 'AC',
         "AttachmentControlNumber": attachment?.attachmentControlNumber ?? '',
     };
